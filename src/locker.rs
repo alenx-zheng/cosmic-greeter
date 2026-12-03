@@ -41,11 +41,25 @@ use crate::fl;
 /// If a failed PAM attempt takes less time than this, wait out the rest of
 /// this duration before retrying.
 const PAM_MIN_ATTEMPT_DURATION: Duration = Duration::from_millis(500);
+const DEFAULT_PASSWORD_PLACEHOLDER: &str = "Password:";
 
 fn lockfile_opt() -> Option<PathBuf> {
     let runtime_dir = dirs::runtime_dir()?;
     let session_id = env::var("XDG_SESSION_ID").ok()?;
     Some(runtime_dir.join(format!("cosmic-greeter-{}.lock", session_id)))
+}
+
+fn password_placeholder() -> String {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .map(|home| home.join(".config/w_cosmic/config.ron"))
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|contents| ron::from_str::<HashMap<String, String>>(&contents).ok())
+        .and_then(|config| {
+            let value = config.get("place_password")?.trim();
+            (!value.is_empty()).then(|| value.to_owned())
+        })
+        .unwrap_or_else(|| DEFAULT_PASSWORD_PLACEHOLDER.to_owned())
 }
 
 pub fn main(user: pwd::Passwd) -> Result<(), Box<dyn std::error::Error>> {
@@ -453,7 +467,7 @@ impl App {
                         .unwrap_or_else(|| cosmic::widget::Id::new("text_input"));
 
                     let mut text_input = widget::secure_input(
-                        "救赎之道，就在其中".to_string(),
+                        password_placeholder(),
                         value.as_str(),
                         Some(
                             common::Message::Prompt(prompt.clone(), !*secret, Some(value.clone()))
