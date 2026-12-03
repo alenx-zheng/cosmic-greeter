@@ -94,6 +94,22 @@ impl Time {
             .to_string()
     }
 
+    pub fn format_time_with_seconds(&self, military_time: bool) -> String {
+        let mut prefs = DateTimeFormatterPreferences::from(&self.locale);
+        prefs.hour_cycle = Some(if military_time {
+            HourCycle::H23
+        } else {
+            HourCycle::H12
+        });
+        let dtf = DateTimeFormatter::try_new(
+            prefs,
+            fieldsets::T::medium().with_time_precision(TimePrecision::Second),
+        )
+        .unwrap();
+        dtf.format(&DateTime::convert_from(self.now.datetime()))
+            .to_string()
+    }
+
     pub fn date_time_widget<'a, M: 'a>(&self, military_time: bool) -> Element<'a, M> {
         Element::from(
             column::with_capacity(2)

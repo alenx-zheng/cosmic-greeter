@@ -368,7 +368,9 @@ impl App {
             )
             .push(
                 widget::container(
-                    widget::text(self.common.time.format_time(military_time))
+                    widget::text(self.common.time.format_time_with_seconds(military_time))
+                        .width(Length::Fill)
+                        .align_x(iced::alignment::Horizontal::Center)
                         .size(if military_time { 112.0 } else { 75.0 })
                         .class(cosmic::style::Text::Accent),
                 )
@@ -536,7 +538,7 @@ impl cosmic::Application for App {
     /// Handle application events here.
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
-            Message::None => {}
+            Message::None => self.common.time.tick(),
             Message::Common(common_message) => {
                 if matches!(&common_message, common::Message::Prompt(_, _, Some(_)))
                     && self.authenticating
