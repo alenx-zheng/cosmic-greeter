@@ -136,7 +136,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     };
 
     // Sort user data by uid
-    user_datas.sort_by(|a, b| a.uid.cmp(&b.uid));
+    user_datas.sort_by_key(|a| a.uid);
     let (mut greeter_config, greeter_config_handler) = CosmicGreeterConfig::load();
     // Filter out users that were removed from the system since the last time we loaded config
     greeter_config.users.retain(|uid, _| {
@@ -956,7 +956,7 @@ impl App {
                         widget::row::with_capacity(2)
                             .spacing(8.0)
                             .align_y(Alignment::Center)
-                            .push(widget::indeterminate_circular().size(16.0).bar_height(2.0))
+                            .push(widget::indeterminate_circular().size(16.0))
                             .push(widget::text(fl!("authenticating"))),
                     )
                     .width(Length::Fill)
@@ -1574,12 +1574,23 @@ impl cosmic::Application for App {
                 self.common.error_opt = None;
                 self.authenticating = false;
 
+                if !self.flags.sessions.contains_key(&self.selected_session)
+                    && let Some(first) = self.flags.sessions.keys().min()
+                {
+                    self.selected_session = first.clone();
+                }
+
                 match self.flags.sessions.get(&self.selected_session).cloned() {
                     Some((cmd, env)) => {
                         self.send_request(Request::StartSession { cmd, env });
                         return self.update(Message::ConfigUpdateUser);
                     }
-                    None => todo!("session {:?} not found", self.selected_session),
+                    None => {
+                        return self.update(Message::Error(format!(
+                            "session {:?} not found",
+                            self.selected_session
+                        )));
+                    }
                 }
             }
             Message::Error(error) => {
@@ -1695,12 +1706,12 @@ impl cosmic::Application for App {
                 }
             }
             Message::Heartbeat => match self.dialog_page_opt {
-                Some(DialogPage::Restart(instant)) | Some(DialogPage::Shutdown(instant)) => {
-                    if DialogPage::remaining(instant).is_none() {
-                        return self.update(Message::DialogConfirm);
-                    }
+                Some(DialogPage::Restart(instant)) | Some(DialogPage::Shutdown(instant))
+                    if DialogPage::remaining(instant).is_none() =>
+                {
+                    return self.update(Message::DialogConfirm);
                 }
-                None => {}
+                _ => {}
             },
             Message::Exit => {
                 let mut commands = Vec::new();
