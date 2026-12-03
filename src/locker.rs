@@ -177,7 +177,7 @@ fn prepare_blurred_wallpapers(user_data: &UserData) -> HashMap<String, widget::i
 
     wallpapers
         .entry(String::new())
-        .or_insert_with(|| blurred_wallpaper(include_bytes!("../res/background.jpg")));
+        .or_insert_with(|| blurred_wallpaper(include_bytes!("../res/background.png")));
     wallpapers
 }
 
@@ -504,72 +504,27 @@ impl App {
             }
         }
 
-            // Show either authenticating message or error message in the same location
-            if self.authenticating {
-                column = column.push(
-                    widget::container(
-                        widget::row::with_capacity(2)
-                            .spacing(8.0)
-                            .align_y(Alignment::Center)
-                            .push(widget::indeterminate_circular().size(16.0).bar_height(2.0))
-                            .push(widget::text(fl!("authenticating"))),
-                    )
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-                );
-            } else if let Some(error) = &self.common.error_opt {
-                column = column.push(
-                    widget::text(error)
-                        .class(theme::Text::Color(iced::Color::from_rgb(1.0, 0.0, 0.0))),
-                );
-                if !self.common.caps_lock {
-                    column = column.push(widget::text(""));
-                }
-            } else {
-                column = column.push(widget::text(""));
-            }
+        if self.authenticating {
+            content = content.push(
+                widget::row::with_capacity(2)
+                    .spacing(8.0)
+                    .align_y(Alignment::Center)
+                    .push(widget::indeterminate_circular().size(16.0).bar_height(2.0))
+                    .push(widget::text(fl!("authenticating"))),
+            );
+        } else if let Some(error) = &self.common.error_opt {
+            content = content.push(
+                widget::text(error).class(theme::Text::Color(iced::Color::from_rgb(1.0, 0.0, 0.0))),
+            );
+        }
 
-            widget::container(column)
-                .align_x(Alignment::Center)
-                .width(Length::Fill)
-        };
-        let menu = widget::layer_container(
-            iced::widget::row![left_element, right_element].align_y(Alignment::Start),
-        )
-        .layer(cosmic::cosmic_theme::Layer::Background)
-        .padding(16)
-        .class(cosmic::theme::Container::Custom(Box::new(
-            |theme: &cosmic::Theme| {
-                // Use background appearance as the base
-                let mut appearance =
-                    widget::container::Catalog::style(theme, &cosmic::theme::Container::Background);
-                let c: iced::Color = theme.cosmic().background(theme.transparent).base.into();
-                appearance.background = Some(iced::Background::Color(c));
-                appearance.border = iced::Border::default().rounded(16.0);
-                appearance
-            },
-        )))
-        .width(Length::Fill)
-        .height(Length::Shrink);
-        let menu = if let Some(t) = self.common.rectangle_tracker.as_ref() {
-            Element::from(t.container((surface_id, false), menu))
-        } else {
-            menu.into()
-        };
-        widget::container(widget::column::with_children(vec![
-            widget::space::vertical()
-                .height(Length::FillPortion(1))
-                .into(),
-            menu,
-            widget::space::vertical()
-                .height(Length::FillPortion(4))
-                .into(),
-        ]))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(Alignment::Center)
-        .class(cosmic::theme::Container::Transparent)
-        .into()
+        widget::container(content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .class(cosmic::theme::Container::Transparent)
+            .into()
     }
 }
 
