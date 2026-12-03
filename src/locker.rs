@@ -15,8 +15,9 @@ use cosmic::iced::{self, Alignment, Length, Point, Rectangle, Size, Subscription
 use cosmic::surface::action::LiveSettings;
 use cosmic::{Element, executor, surface, theme, widget};
 use cosmic_config::CosmicConfigEntry;
-use cosmic_greeter_daemon::{TimeAppletConfig, UserData};
+use cosmic_greeter_daemon::{BgSource, TimeAppletConfig, UserData};
 use std::any::TypeId;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -83,9 +84,11 @@ pub fn main(user: pwd::Passwd) -> Result<(), Box<dyn std::error::Error>> {
     let mut user_data = UserData::from(user);
     // We are already the user at this point
     user_data.load_config_as_user();
+    let blurred_wallpapers = prepare_blurred_wallpapers(&user_data);
 
     let flags = Flags {
         user_icon: user_data.icon_opt.take().map(circular_user_icon),
+        blurred_wallpapers,
         user_data,
         lockfile_opt: lockfile_opt(),
         #[cfg(feature = "logind")]
@@ -129,6 +132,39 @@ fn circular_user_icon(bytes: Vec<u8>) -> widget::image::Handle {
     } else {
         widget::image::Handle::from_bytes(bytes)
     }
+}
+
+fn blurred_wallpaper(bytes: &[u8]) -> widget::image::Handle {
+    let Ok(decoded) = image::load_from_memory(bytes) else {
+        return widget::image::Handle::from_bytes(bytes.to_vec());
+    };
+
+    let resized = decoded.thumbnail(1920, 1080).to_rgba8();
+    let blurred = image::imageops::blur(&resized, 24.0);
+    let (width, height) = blurred.dimensions();
+    widget::image::Handle::from_rgba(width, height, blurred.into_raw())
+}
+
+fn prepare_blurred_wallpapers(user_data: &UserData) -> HashMap<String, widget::image::Handle> {
+    let mut wallpapers = HashMap::new();
+    let mut path_cache = HashMap::new();
+
+    for (output_name, source) in &user_data.bg_state.wallpapers {
+        if let BgSource::Path(path) = source
+            && let Some(bytes) = user_data.bg_path_data.get(path)
+        {
+            let handle = path_cache
+                .entry(path.clone())
+                .or_insert_with(|| blurred_wallpaper(bytes))
+                .clone();
+            wallpapers.insert(output_name.clone(), handle);
+        }
+    }
+
+    wallpapers
+        .entry(String::new())
+        .or_insert_with(|| blurred_wallpaper(include_bytes!("../res/background.jpg")));
+    wallpapers
 }
 
 /// Convert PAM errors to user-friendly localized messages
@@ -282,6 +318,7 @@ impl pam_client::ConversationHandler for Conversation {
 pub struct Flags {
     user_data: UserData,
     user_icon: Option<widget::image::Handle>,
+    blurred_wallpapers: HashMap<String, widget::image::Handle>,
     lockfile_opt: Option<PathBuf>,
     logind_available: bool,
 }
@@ -351,6 +388,16 @@ pub struct App {
 }
 
 impl App {
+    fn blurred_wallpaper_for_output(&self, output: &WlOutput) -> widget::image::Handle {
+        self.common
+            .output_names
+            .get(output)
+            .and_then(|name| self.flags.blurred_wallpapers.get(name))
+            .or_else(|| self.flags.blurred_wallpapers.get(""))
+            .expect("fallback wallpaper is always prepared")
+            .clone()
+    }
+
     fn menu(&self, surface_id: SurfaceId) -> Element<'_, Message> {
         let military_time = self.flags.user_data.time_applet_config.military_time;
         let date_time = widget::column::with_capacity(2)
@@ -649,6 +696,7 @@ impl cosmic::Application for App {
                         );
 
                         if matches!(self.state, State::Locked { .. }) {
+                            let wallpaper = self.blurred_wallpaper_for_output(&output);
                             return cosmic::task::message(cosmic::Action::Surface(
                                 cosmic::surface::action::lock(
                                     || LiveSettings {
@@ -658,7 +706,15 @@ impl cosmic::Application for App {
                                     },
                                     surface_id,
                                     output,
-                                    None::<fn() -> cosmic::Element<'static, cosmic::Action<Message>>>,
+                                    Some(move || {
+                                        Element::from(
+                                            widget::image(wallpaper.clone())
+                                                .content_fit(iced::ContentFit::Cover)
+                                                .width(Length::Fill)
+                                                .height(Length::Fill),
+                                        )
+                                        .map(cosmic::Action::App)
+                                    }),
                                 ),
                             ))
                             .chain(cosmic::task::message(cosmic::Action::Surface(msg)));
@@ -805,6 +861,7 @@ impl cosmic::Application for App {
 
                     // Create lock surfaces
                     for (output, surface_id) in self.common.surface_ids.iter() {
+                        let wallpaper = self.blurred_wallpaper_for_output(output);
                         commands.push(cosmic::task::message(cosmic::Action::Surface(
                             cosmic::surface::action::lock(
                                 || LiveSettings {
@@ -814,7 +871,15 @@ impl cosmic::Application for App {
                                 },
                                 *surface_id,
                                 output.clone(),
-                                None::<fn() -> cosmic::Element<'static, cosmic::Action<Message>>>,
+                                Some(move || {
+                                    Element::from(
+                                        widget::image(wallpaper.clone())
+                                            .content_fit(iced::ContentFit::Cover)
+                                            .width(Length::Fill)
+                                            .height(Length::Fill),
+                                    )
+                                    .map(cosmic::Action::App)
+                                }),
                             ),
                         )));
 
@@ -886,6 +951,7 @@ impl cosmic::Application for App {
             Message::BackgroundState(bg_state) => {
                 self.flags.user_data.bg_state = bg_state;
                 self.flags.user_data.load_wallpapers_as_user();
+                self.flags.blurred_wallpapers = prepare_blurred_wallpapers(&self.flags.user_data);
                 self.common.surface_images.clear();
                 self.common.update_wallpapers(&self.flags.user_data);
             }
