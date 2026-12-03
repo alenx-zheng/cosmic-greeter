@@ -33,3 +33,12 @@ This project uses [just](https://github.com/casey/just) as a command runner.
 #### Vendoring
 - `just vendor` - Vendor dependencies locally and create vendor.tar
 - `just vendor-extract` - Extract vendored dependencies from vendor.tar
+
+
+
+#### 本地测试
+```sh
+cargo build -p cosmic-greeter --no-default-features
+
+cosmic-comp target/debug/cosmic-greeter
+```
