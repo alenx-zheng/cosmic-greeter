@@ -353,11 +353,33 @@ pub struct App {
 impl App {
     fn menu(&self, surface_id: SurfaceId) -> Element<'_, Message> {
         let military_time = self.flags.user_data.time_applet_config.military_time;
+        let date_time = widget::column::with_capacity(2)
+            .padding(16.0)
+            .spacing(12.0)
+            .width(Length::Fill)
+            .align_x(Alignment::Center)
+            .push(
+                widget::container(
+                    widget::text::title2(self.common.time.format_date())
+                        .class(cosmic::style::Text::Accent),
+                )
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+            )
+            .push(
+                widget::container(
+                    widget::text(self.common.time.format_time(military_time))
+                        .size(if military_time { 112.0 } else { 75.0 })
+                        .class(cosmic::style::Text::Accent),
+                )
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+            );
         let mut content = widget::column::with_capacity(6)
             .spacing(16.0)
             .align_x(Alignment::Center)
             .max_width(320.0)
-            .push(self.common.time.date_time_widget(military_time));
+            .push(date_time);
 
         if let Some(icon_handle) = &self.flags.user_icon {
             content = content.push(
@@ -390,7 +412,8 @@ impl App {
                         ),
                         *secret,
                     )
-                    .id(text_input_id);
+                    .id(text_input_id)
+                    .padding([10.0, 12.0]);
 
                     if !self.authenticating {
                         text_input = text_input
